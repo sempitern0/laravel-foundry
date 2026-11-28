@@ -41,9 +41,6 @@ else
 DC := sh scripts/compose.sh
 endif
 STARTER ?=
-# Explicit all-profiles stop also removes containers started manually through a
-# profile not included in the current .env.
-ALL_PROFILES := --profile dev --profile tools --profile workers --profile scheduler --profile redis --profile https --profile postgres --profile mariadb --profile mysql --profile phpmyadmin --profile mailpit --profile pgweb --profile adminer
 .PHONY: help check status doctor host-config setup reconfigure up up-detached up-wait up-logs start stop restart down build images rebuild ps logs shell artisan composer npm migrate test lint backup env-sync https-setup reset-project worker scheduler redis config tenancy-check app-check backup-verify env-list
 
 help:
@@ -107,8 +104,12 @@ stop:
 
 restart: stop start
 
+# Every profile ("*"), including those that compose.d/ extensions declare, so containers started
+# through a profile missing from .env are removed too. Set through the environment: no shell
+# quoting or globbing differences between sh and cmd.
+down: export COMPOSE_PROFILES := *
 down:
-	@$(DC) $(ALL_PROFILES) down --remove-orphans
+	@$(DC) down --remove-orphans
 
 # Build explicit image targets; do not force Vite/HMR when HTTPS was selected.
 build: setup

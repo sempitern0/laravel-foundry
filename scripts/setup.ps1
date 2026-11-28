@@ -39,6 +39,8 @@ try {
         Copy-Item -LiteralPath '.env.example' -Destination '.env'
     }
     & (Join-Path $PSScriptRoot 'environment.ps1') -Mode Apply
+    # Again now that the host override exists: a fresh clone had none when the list was first built.
+    if (Test-Path -LiteralPath $composeFiles) { Set-FoundryComposeFiles -Root $root }
     Compose -Cmd @('build','composer')
     Compose -Cmd @('run','--rm','--no-deps','composer','php','/opt/letsgo/env-sync.php','--root-only')
     Compose -Cmd @('run','--rm','--no-deps','composer','php','/opt/letsgo/project-config.php','restore')

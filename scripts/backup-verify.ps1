@@ -38,7 +38,9 @@ Push-Location -LiteralPath $root
 $name = 'foundry-backup-verify-' + $PID
 try {
     if ([string]::IsNullOrWhiteSpace($Path)) {
-        $latest = @(Get-ChildItem -LiteralPath 'backups' -Filter 'postgres-*.dump' -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1)
+        # Dated names from make backup only: a hand-named copy must not win the alphabetical sort.
+        $latest = @(Get-ChildItem -LiteralPath 'backups' -Filter 'postgres-*.dump' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^postgres-\d{8}-\d{6}\.dump$' } | Sort-Object Name | Select-Object -Last 1)
         if ($latest.Count -eq 0) { throw 'No backups\postgres-*.dump found; run make backup first.' }
         $Path = $latest[0].FullName
     }

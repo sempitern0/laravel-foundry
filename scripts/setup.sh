@@ -15,6 +15,8 @@ docker info --format '{{.ServerVersion}}' >/dev/null 2>&1 || {
 sh scripts/prepare-fresh-project.sh
 [ -f .env ] || cp .env.example .env
 sh scripts/environment.sh apply
+# Again now that the host override exists: a fresh clone had none when the list was first built.
+if [ -f scripts/compose-files.sh ]; then . ./scripts/compose-files.sh; fi
 docker compose build composer
 docker compose run --rm --no-deps composer php /opt/letsgo/env-sync.php --root-only
 docker compose run --rm --no-deps composer php /opt/letsgo/project-config.php restore

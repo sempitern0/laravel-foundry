@@ -67,6 +67,24 @@ with tempfile.TemporaryDirectory() as directory:
     assert all(p.get("host_ip") == "127.0.0.1" for p in search.get("ports", [])), search.get("ports")
     files = run(probe, "").split(":")
     assert [Path(f).name for f in files] == ["compose.yaml", "compose.override.yaml", "10-search.yaml"], files
+    # setup.sh sources the helper before `environment.sh apply` creates the host override and again
+    # after it: the second pass must replace the list the first one built.
+    (project / "compose.override.yaml").unlink()
+    twice = ["sh", "-c", ". ./scripts/compose-files.sh; printf '# host\\nservices: {}\\n' > compose.override.yaml; "
+                         ". ./scripts/compose-files.sh; printf %s \"$COMPOSE_FILE\""]
+    assert [Path(f).name for f in run(twice, "").split(":")] == ["compose.yaml", "compose.override.yaml", "10-search.yaml"]
+    # make down and reset-project use every profile ("*"), so extension services with their own
+    # profile are stopped and their volumes removed as well.
+    (project / "compose.d" / "20-profiled.yaml").write_text(
+        "services:\n  profiled:\n    image: alpine:3.22\n    profiles: [extra]\n")
+    everything = set(run(["sh", "scripts/compose.sh", "config", "--services"], "", "*").split())
+    assert "profiled" in everything and "caddy-local" in everything, everything
+    for script in ("Makefile", "scripts/reset-project.sh", "scripts/reset-project.ps1"):
+        text = (root / script).read_text(encoding="utf-8")
+        assert "--profile workers --profile" not in text and "--profile dev --profile" not in text \
+            and "'dev','workers'" not in text, script + " keeps a fixed profile list"
+    assert "down: export COMPOSE_PROFILES := *" in (root / "Makefile").read_text()
     # A COMPOSE_FILE chosen by the caller is never replaced.
     assert run(probe, "", extra_env={"COMPOSE_FILE": "compose.yaml"}) == "compose.yaml"
-    print("PASS compose.d extensions merge after the host override; caller COMPOSE_FILE wins")
+    print("PASS compose.d extensions merge after the host override, refresh after setup creates it, "
+          "are covered by every-profile teardown; caller COMPOSE_FILE wins")

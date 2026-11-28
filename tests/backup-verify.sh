@@ -22,8 +22,10 @@ docker exec "$source_db" psql -q -h 127.0.0.1 -U postgres -c 'CREATE TABLE notes
   -c "INSERT INTO notes (body) SELECT md5(i::text) FROM generate_series(1, 5000) AS i"
 docker exec "$source_db" pg_dump -Fc --no-owner --no-acl -h 127.0.0.1 -U postgres -d postgres > "$temp/backups/postgres-20260101-000000.dump"
 
-# Default: the newest dump.
+# Default: the newest dated dump; a hand-named file sorts after digits but must not be picked.
+printf 'not a dump\n' > "$temp/backups/postgres-before-upgrade.dump"
 out=$(sh "$temp/scripts/backup-verify.sh")
+rm "$temp/backups/postgres-before-upgrade.dump"
 printf '%s\n' "$out"
 printf '%s\n' "$out" | grep -q 'restores cleanly.*(1 tables)'
 
