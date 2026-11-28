@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$composeFiles = Join-Path $PSScriptRoot 'compose-files.ps1'  # project extensions (compose.d/)
+if (Test-Path -LiteralPath $composeFiles) { . $composeFiles; Set-FoundryComposeFiles -Root $root }
 Push-Location -LiteralPath $root
 try {
     if (-not (Test-Path -LiteralPath '.env.example')) {

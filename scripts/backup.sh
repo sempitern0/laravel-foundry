@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+# Project extensions (compose.d/); absent from the reduced copies some tests run.
+if [ -f scripts/compose-files.sh ]; then . ./scripts/compose-files.sh; fi
 [ -f .env ] || { echo "Missing root .env" >&2; exit 1; }
 
 getval() { sed -n "s/^$1=//p" .env | tail -n 1 | tr -d '\r' | sed 's/^"//;s/"$//'; }

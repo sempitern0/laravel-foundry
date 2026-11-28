@@ -16,6 +16,8 @@ function Compose {
     }
 }
 $root = Split-Path -Parent $PSScriptRoot
+$composeFiles = Join-Path $PSScriptRoot 'compose-files.ps1'  # project extensions (compose.d/)
+if (Test-Path -LiteralPath $composeFiles) { . $composeFiles; Set-FoundryComposeFiles -Root $root }
 Push-Location -LiteralPath $root
 try {
     # Validate host prerequisites; the on-demand install remains a separate,

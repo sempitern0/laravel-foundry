@@ -26,6 +26,22 @@ jobs:
         run: python3 tests/https-export.py
       - name: Test container healthcheck variable interpolation
         run: python3 tests/compose-healthchecks.py
+      - name: Test rendered Compose profiles and compose.d extensions
+        run: python3 tests/compose-profiles.py
+      - name: Test environment file headers and index
+        run: sh tests/env-list.sh
+      - name: Validate Nginx configuration (real client IP behind the proxy)
+        run: docker run --rm -v "$PWD/docker/nginx/site.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.27-alpine nginx -t
+      - name: Rehearse PostgreSQL restores (good, truncated and non-dump files)
+        run: sh tests/backup-verify.sh
+      - name: Check hardening guides are linked
+        run: |
+          for doc in EXTENSIONS APPLICATION_CI BACKUPS; do
+            test -s "docs/$doc.md"
+            grep -q "docs/$doc.md" README.md
+          done
+          test -s docs/examples/10-search.yaml
+          test -s tests/ui-smoke.example.json
       - name: Enforce Sail-free generated applications
         run: |
           if [ -f app/composer.json ] && grep -Eq '"laravel/sail"[[:space:]]*:' app/composer.json; then
@@ -62,6 +78,9 @@ jobs:
           make -n lint
           make -n https-setup && make -n env-sync && make -n reset-project
           make -n tenancy-check
+          make -n app-check
+          make -n backup-verify
+          make -n env-list
       - name: Ensure source can be tracked but runtime files remain ignored
         run: |
           if git ls-files app/ | grep -q .; then
@@ -101,9 +120,11 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           compose = Path("compose.yaml").read_text()
           for name in ("app", "web"):
-              section = compose.split(f"  {name}:\n", 1)[1].split("\n  ", 1)[0]
+              # The service block ends at the next key indented by exactly two spaces.
+              section = re.split(r"\n  (?=\S)", compose.split(f"\n  {name}:\n", 1)[1], maxsplit=1)[0]
               assert "healthcheck:" in section, name
               assert "start_interval: 2s" in section, name
               assert "start_period: 45s" in section, name
@@ -117,9 +138,11 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           s = Path('compose.yaml').read_text()
-          web = s.split('\n  web:\n', 1)[1].split('\n  ', 1)[0]
-          caddy = s.split('\n  caddy-local:\n', 1)[1].split('\n  ', 1)[0]
+          block = lambda name: re.split(r'\n  (?=\S)', s.split(f'\n  {name}:\n', 1)[1], maxsplit=1)[0]
+          web = block('web')
+          caddy = block('caddy-local')
           assert 'app: {condition: service_started}' in web
           assert 'web: {condition: service_started}' in caddy
           assert 'healthcheck:' in web
@@ -205,9 +228,14 @@ jobs:
         run: docker compose config -q
       - name: Build and smoke-test PHP development toolchain
         run: |
+          # Containers write to the app/ bind mount as the runner user, as make setup does on a host.
+          mkdir -p app
+          echo "DEV_UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "DEV_GID=$(id -g)" >> "$GITHUB_ENV"
+          export DEV_UID="$(id -u)" DEV_GID="$(id -g)"
           docker compose build app composer node
           docker compose run --rm --no-deps --entrypoint php app -r 'exit(extension_loaded("redis") ? 0 : 1);'
-          docker compose run --rm --no-deps --user 0:0 composer sh -ec 'chown "$DEV_UID:$DEV_GID" /var/www/html/node_modules /tmp/npm-cache /tmp/composer'
+          docker compose run --rm --no-deps --user 0:0 composer sh -ec 'chown "$DEV_UID:$DEV_GID" /var/www/html/vendor /var/www/html/node_modules /tmp/npm-cache /tmp/composer'
           docker compose run --rm --no-deps composer sh -ec 'php -v && composer --version && node --version && npm --version && touch /var/www/html/node_modules/.cache-write-test && touch /tmp/npm-cache/.cache-write-test && touch /tmp/composer/.cache-write-test'
       - name: Forbid attribute-preserving copy onto Docker Desktop bind mounts
         run: |
@@ -246,6 +274,53 @@ jobs:
       - name: Verify shared dependencies and matching Linux libc
         run: |
           docker compose --profile dev run --rm --no-deps --entrypoint sh node -ec 'node --version && npm --version && test -f /var/www/html/node_modules/.cache-write-test && test -f /tmp/npm-cache/.cache-write-test'
+  application-recipe:
+    # The Application CI and interface smoke recipes on a disposable laravel/laravel skeleton:
+    # a healthy app passes, a broken test fails. Generated files are never committed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate a disposable Laravel application
+        run: |
+          echo "DEV_UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "DEV_GID=$(id -g)" >> "$GITHUB_ENV"
+          export DEV_UID="$(id -u)" DEV_GID="$(id -g)"
+          mkdir -p app  # owned by the runner user; Docker would create the bind mount as root
+          docker compose build app composer
+          docker compose run --rm --no-deps --user 0:0 composer sh -ec 'chown "$DEV_UID:$DEV_GID" /var/www/html/vendor /var/www/html/node_modules /tmp/npm-cache /tmp/composer'
+          docker compose run --rm --no-deps composer sh -ec '
+            composer create-project laravel/laravel /tmp/skeleton --no-interaction --prefer-dist --no-progress
+            cd /tmp/skeleton && rm -rf vendor .env database/database.sqlite
+            npm install --package-lock-only --no-audit --no-fund
+            cp -R /tmp/skeleton/. /var/www/html/
+          '
+      - name: Application checks pass on the healthy application
+        run: make app-check ARGS=--install
+      - name: Application checks fail on a broken test
+        run: |
+          mkdir -p app/tests/Unit
+          printf '%s\n' '<?php' '' 'namespace Tests\Unit;' '' 'use PHPUnit\Framework\TestCase;' '' 'class BrokenTest extends TestCase' '{' '    public function test_it_fails(): void' '    {' '        $this->assertTrue(false);' '    }' '}' > app/tests/Unit/BrokenTest.php
+          if make app-check; then echo 'app-check passed with a failing test' >&2; exit 1; fi
+          rm app/tests/Unit/BrokenTest.php
+      - name: Interface smoke test on the welcome page
+        env:
+          CI: 'true'
+        run: |
+          rm -f app/.env
+          # The upstream welcome page has low-contrast links in light mode; the recipe's own
+          # checks are what this step exercises.
+          printf '%s\n' '{"axeIgnore": ["color-contrast"], "pages": [{"path": "/", "selector": "body"}]}' > "$RUNNER_TEMP/ui-smoke.json"
+          sh scripts/ui-smoke.sh "$RUNNER_TEMP/ui-smoke.json"
+      - name: The smoke test catches a missing expected text
+        env:
+          CI: 'true'
+        run: |
+          printf '%s\n' '{"axeIgnore": ["color-contrast"], "pages": [{"path": "/", "expect": "Text that is not on the page"}]}' > "$RUNNER_TEMP/ui-smoke-missing.json"
+          if sh scripts/ui-smoke.sh "$RUNNER_TEMP/ui-smoke-missing.json" > "$RUNNER_TEMP/missing.log" 2>&1; then echo 'ui-smoke passed without the expected text' >&2; exit 1; fi
+          grep -q 'missing text' "$RUNNER_TEMP/missing.log" || { cat "$RUNNER_TEMP/missing.log"; exit 1; }
   powershell-scripts:
     runs-on: windows-latest
     steps:
@@ -276,12 +351,28 @@ jobs:
       - name: Execute status summary in Windows PowerShell 5.1
         shell: powershell
         run: ./tests/status.ps1
+      - name: compose.d extension list on Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/compose-files.ps1
+      - name: Restore rehearsal failure paths on Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/backup-verify.ps1
+      - name: Environment file index on Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          [System.IO.File]::WriteAllText((Join-Path $PWD 'app.production.env'), "APP_KEY=base64:do-not-print`n")
+          try {
+            $out = (& ./scripts/env-list.ps1 | Out-String)
+            Write-Host $out
+            if ($out -notmatch 'app\.production\.env\s+present') { throw 'env-list did not report app.production.env' }
+            if ($out -match 'do-not-print') { throw 'env-list printed a value' }
+          } finally { Remove-Item -LiteralPath 'app.production.env' -Force }
       - name: Guard preflight against duplicated or truncated blocks
         shell: powershell
         run: |
           $source = Get-Content scripts/preflight.ps1 -Raw
           if (($source.Split(@('$owned = @{}'), [System.StringSplitOptions]::None).Count - 1) -ne 1) { throw 'Duplicate Docker ownership block' }
-          if (($source.Split(@("Write-Host '[OK] Configuracion y puertos locales comprobados."), [System.StringSplitOptions]::None).Count - 1) -ne 1) { throw 'Duplicate preflight completion block' }
+          if (($source.Split(@("Write-Host '[OK] Configuration and local ports validated."), [System.StringSplitOptions]::None).Count - 1) -ne 1) { throw 'Duplicate preflight completion block' }
       - name: Exercise preflight validation in Windows PowerShell 5.1
         shell: powershell
         run: ./tests/preflight.ps1

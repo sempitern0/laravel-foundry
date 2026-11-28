@@ -8,6 +8,8 @@ Set-StrictMode -Version Latest
 if ([string]::IsNullOrWhiteSpace($Root)) {
     $Root = Split-Path -Parent $PSScriptRoot
 }
+$composeFiles = Join-Path $PSScriptRoot 'compose-files.ps1'  # project extensions (compose.d/)
+if (Test-Path -LiteralPath $composeFiles) { . $composeFiles; Set-FoundryComposeFiles -Root $Root }
 
 $envPath = Join-Path $Root '.env'
 if (-not (Test-Path -LiteralPath $envPath)) {
@@ -49,6 +51,17 @@ try {
         }
     }
 } catch { $hasDockerStatus = $false }
+# Distinguish a stopped engine from Compose files that do not render (for example a broken
+# compose.d/ extension): the engine answers `docker info` in the second case.
+$composeInvalid = $false
+if (-not $hasDockerStatus) {
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'  # Windows PowerShell 5.1 turns native stderr into errors.
+        & docker info 2>$null | Out-Null
+        $composeInvalid = ($LASTEXITCODE -eq 0)
+    } catch { $composeInvalid = $false } finally { $ErrorActionPreference = $previous }
+}
 # Compose JSON contains per-service health information on current Docker versions.
 # The running list remains a compatibility fallback for older Compose versions.
 $health = @{}
@@ -90,7 +103,9 @@ function Item([string]$Label,[string]$Value) {
 function Show-Service([string]$Name,[string]$Label) {
     $state = 'OFF     stopped'
     $color = 'DarkYellow'
-    if (-not $hasDockerStatus) {
+    if ($composeInvalid) {
+        $state = 'UNKNOWN Compose files do not render'; $color = 'Yellow'
+    } elseif (-not $hasDockerStatus) {
         $state = 'UNKNOWN Docker unavailable'; $color = 'Yellow'
     } elseif (Active $Name) {
         $state = 'OK      running'; $color = 'Green'
@@ -169,7 +184,9 @@ Item 'HTTPS / Tenancy' ("{0} / {1}" -f $(if ($https) { 'enabled' } else { 'disab
 Item 'Profiles' $profiles
 
 Section 'Services'
-if (-not $hasDockerStatus) {
+if ($composeInvalid) {
+    Write-Host '  [WARN] Docker runs, but the Compose files do not render. Run make config.' -ForegroundColor Yellow
+} elseif (-not $hasDockerStatus) {
     Write-Host '  [WARN] Docker status is unavailable. Start Docker and run make status again.' -ForegroundColor Yellow
 }
 Show-Service 'app' 'Laravel (PHP-FPM)'
@@ -181,6 +198,20 @@ Show-Service 'scheduler' 'Scheduler'
 if ($queue -eq 'redis') { Show-Service 'redis' 'Redis' }
 if ($mail -eq 'mailpit') { Show-Service 'mailpit' 'Mailpit' }
 if ($ui -ne 'none') { Show-Service $ui $ui }
+# Services that compose.d/ extensions add (docs/EXTENSIONS.md). `config` only renders the files:
+# it never starts anything and answers even while the engine is stopped.
+if (-not [string]::IsNullOrEmpty($env:COMPOSE_FILE)) {
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'  # Compose warnings on stderr must not hide the section.
+        $base = @(& docker compose -f (Join-Path $Root 'compose.yaml') config --services 2>$null)
+        $all = @(& docker compose config --services 2>$null)
+        foreach ($extra in $all) {
+            $extra = ([string]$extra).Trim()
+            if ($extra -match '^[a-z][a-z0-9_-]*$' -and $base -notcontains $extra) { Show-Service $extra ($extra + ' (extension)') }
+        }
+    } catch { } finally { $ErrorActionPreference = $previous }
+}
 
 Section 'Next steps'
 if ($https) {

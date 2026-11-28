@@ -11,6 +11,8 @@ function Invoke-Compose {
 }
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
+$composeFiles = Join-Path $PSScriptRoot 'compose-files.ps1'  # project extensions (compose.d/)
+if (Test-Path -LiteralPath $composeFiles) { . $composeFiles; Set-FoundryComposeFiles -Root $projectRoot }
 Push-Location -LiteralPath $projectRoot
 try {
     if (-not (Test-Path -LiteralPath '.env')) { throw 'Missing root .env.' }

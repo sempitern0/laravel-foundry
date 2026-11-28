@@ -14,6 +14,8 @@ function Invoke-Compose {
     } finally { $ErrorActionPreference=$previous }
 }
 $root=Split-Path -Parent $PSScriptRoot
+$composeFiles = Join-Path $PSScriptRoot 'compose-files.ps1'  # project extensions (compose.d/)
+if (Test-Path -LiteralPath $composeFiles) { . $composeFiles; Set-FoundryComposeFiles -Root $root }
 Push-Location -LiteralPath $root
 try {
     $settings=@{}

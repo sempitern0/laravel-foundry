@@ -5,6 +5,8 @@ if [ -t 1 ] && [ "${NO_COLOR:-}" = '' ] && [ "${TERM:-}" != dumb ]; then
   cyan=$(printf '\033[36m'); green=$(printf '\033[32m'); yellow=$(printf '\033[33m'); dim=$(printf '\033[90m'); reset=$(printf '\033[0m')
 else cyan=''; green=''; yellow=''; dim=''; reset=''; fi
 cd "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+# Project extensions (compose.d/); absent from the reduced copies some tests run.
+if [ -f scripts/compose-files.sh ]; then . ./scripts/compose-files.sh; fi
 [ -f .env ] || { echo 'Foundry: missing .env; run make setup.' >&2; exit 1; }
 value() {
   sed -n "s/^$1=//p" .env | tail -n 1 | tr -d '\r' | sed 's/^"//;s/"$//'
@@ -35,6 +37,8 @@ running=''
 if docker compose ps --services --status running >/dev/null 2>&1; then
   running=$(docker compose ps --services --status running 2>/dev/null)
   status=available
+elif docker info >/dev/null 2>&1; then
+  status=invalid  # the engine answers but this project's Compose files do not render
 else
   status=unavailable
 fi
@@ -43,7 +47,7 @@ section() { printf '\n%s-- %s ------------------------------------------------%s
 item() { printf '  %-20s %s\n' "$1" "$2"; }
 service() {
   if active "$1"; then state="${green}[OK] running${reset}"
-  elif [ "$status" = unavailable ]; then state="${yellow}[?] unknown${reset}"
+  elif [ "$status" != available ]; then state="${yellow}[?] unknown${reset}"
   else state="${yellow}[--] stopped${reset}"; fi
   printf '  %-23s %s\n' "$2" "$state"
 }
@@ -86,7 +90,8 @@ if [ "$https" = 1 ]; then https_label=enabled; else https_label=disabled; fi
 item 'HTTPS / Tenancy' "$https_label | $tenancy"
 item 'Profiles' "$profiles"
 section 'SERVICES'
-[ "$status" = available ] || printf '  %sDocker is unavailable; service status cannot be verified.%s\n' "$yellow" "$reset"
+[ "$status" != unavailable ] || printf '  %sDocker is unavailable; service status cannot be verified.%s\n' "$yellow" "$reset"
+[ "$status" != invalid ] || printf '  %sDocker runs, but the Compose files do not render: run make config.%s\n' "$yellow" "$reset"
 service app 'Laravel PHP'
 service web 'Nginx'
 [ "$https" = 1 ] && service caddy-local 'HTTPS Caddy'
@@ -96,6 +101,14 @@ service scheduler 'Scheduler'
 [ "$queue" = redis ] && service redis 'Redis'
 [ "$mail" = mailpit ] && service mailpit 'Mailpit'
 [ "$ui" = none ] || service "$ui" "$ui"
+# Services that compose.d/ extensions add (docs/EXTENSIONS.md). `config` only renders the files:
+# it never starts anything and answers even while the engine is stopped.
+if [ -n "${COMPOSE_FILE:-}" ]; then
+  base=$(docker compose -f compose.yaml config --services 2>/dev/null || true)
+  for extra in $(docker compose config --services 2>/dev/null || true); do
+    printf '%s\n' "$base" | grep -Fxq "$extra" || service "$extra" "$extra (extension)"
+  done
+fi
 section 'NEXT STEPS'
 [ "$https" = 1 ] && printf '  %sHTTPS: hosts 127.0.0.1 %s / make https-setup.%s\n' "$yellow" "$domain" "$reset"
 [ "$tenancy" = none ] || printf '  %sTenancy routing requires Laravel-level data isolation.%s\n' "$yellow" "$reset"

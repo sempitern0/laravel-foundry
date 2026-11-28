@@ -131,6 +131,9 @@ Foundry uses consistent English status and diagnostic messages and actionable ne
 | `make migrate` / `make test` / `make lint` | Laravel operations |
 | `make env-sync` | Add missing root `.env` keys without overwriting values |
 | `make backup` | Export **local** database dump (not offsite backup) |
+| `make backup-verify [FILE=…]` | Restore the newest (or given) dump into a throwaway PostgreSQL ([backups](docs/BACKUPS.md)) |
+| `make app-check [ARGS=--install]` | Same checks as Application CI: lockfile vs runtime PHP, build, Pint/PHPStan if installed, tests ([application CI](docs/APPLICATION_CI.md)) |
+| `make env-list` | Which environment files exist and what each is for, without printing values |
 | `make https-setup` | Local hostname/certificate guidance and Windows helper |
 | `make reset-project` | **Destructive** full reset of generated app and Compose volumes |
 | `make build` / `make rebuild` | Restore configured environment, dependencies, migrations and assets / additionally recreate services |
@@ -161,6 +164,8 @@ Existing installations keep their current `HTTPS_PORT` until you change it. For 
 - **`app/.env`:** generated Laravel environment; ignored by Git.
 - **`make env-sync`:** adds missing keys from the latest template, **never overwrites** existing values, secrets, or custom settings.
 - **`app.production.env.example` / `db.production.env.example`:** separate production references; do not copy development credentials into production.
+- **Templates start with `# <file> — <purpose>`.** Keep each variable in one file, in the section of its template, with a short comment when its name can be misread. `make env-list` shows every file, whether it exists and its purpose; CI checks the headers.
+- **Extra services:** add them as Compose files in `compose.d/` instead of editing `compose.yaml`; see [project extensions](docs/EXTENSIONS.md).
 
 To replace everything generated with a new app:
 
@@ -248,6 +253,12 @@ reconfiguration/reset. Use `make images` for image-only builds.
 See [portable setup and rebuild](docs/PROJECT_REBUILD.md) for the clone workflow,
 Windows usage, reset behavior and local-secret requirements.
 
+
+### Application CI
+
+Once `app/` and its lockfiles are versioned, `.github/workflows/application.yml` runs
+`make app-check` on every pull request, and an optional Chrome smoke test of the pages listed in
+`tests/ui-smoke.json`. See [application CI](docs/APPLICATION_CI.md).
 
 ### Versioning application source
 

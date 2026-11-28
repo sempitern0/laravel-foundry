@@ -99,6 +99,8 @@ Inspect `app/package.json`, `app/vite.config.*`, routes and actual source before
 - Add a service only with a real requirement. Use optional Compose `profiles`, isolated volumes, and explicit dependencies/healthchecks where justified.
 - Keep public ports bound to `127.0.0.1` for local services; do not expose databases, Redis, phpMyAdmin, Pgweb or Adminer on `0.0.0.0`.
 - Update **together** when adding/removing a service: `compose.yaml`, setup wizard, both setup scripts if necessary, environment examples, app configurator, reset profiles, Makefile, CI and README.
+- In a **generated project**, add services or adjust existing ones in `compose.d/NN-name.yaml` ([docs/EXTENSIONS.md](docs/EXTENSIONS.md)) instead of editing `compose.yaml` or the Makefile. Check the rendered result with `docker compose config --services` for the profiles involved (`tests/compose-profiles.py` shows how).
+- Environment templates start with `# <file> — <purpose>`; each variable lives in exactly one file, in its template's section, with a short comment when its name invites confusion. `make env-list` indexes them.
 - Treat MySQL and MariaDB as separate services with separate data volumes. Do not assume a container rename migrates data.
 - Keep starter source under `app/` trackable; ignore dependencies, local credentials, runtime and generated output. Do not commit starter source in the pristine template.
 - Do not auto-install OS packages, edit `hosts` or trust a CA without explicit user confirmation.
@@ -119,6 +121,9 @@ make npm CMD="run build"
 make migrate
 make test
 make lint                  # only if selected starter defines lint:check
+make app-check             # Application CI checks locally (docs/APPLICATION_CI.md)
+make backup-verify         # restore the newest dump into a throwaway PostgreSQL
+make env-list              # environment files and their purpose, never their values
 make config
 make env-sync
 ```
@@ -130,13 +135,32 @@ make env-sync
 - Use `docker compose --profile dev run --rm --no-deps --entrypoint npm node ...` for JS builds.
 - For application-specific PHPUnit/Pest, Pint, PHPStan/Larastan, ESLint, TypeScript, Vitest or Playwright commands, detect installed tools/scripts first; do not assert they exist.
 
+## Project memory and process (generated projects)
+
+Chat history and an agent's private memory are not the project record. When a product grows past a
+first prototype, keep these in its repository and copy this section into its own AGENTS.md:
+
+- `docs/PROJECT_STATUS.md`: a short **snapshot** of what exists now (implemented, validated in CI,
+  validated by a person, deployed). Rewrite it at the end of each task; do not append a diary.
+- `docs/ROADMAP.md`: **pending** work only. Completed items leave it; their detail lives in git
+  history and pull requests.
+- One document per domain (for example `docs/STORAGE.md`); extend the existing one before creating
+  another. Remove superseded plans instead of accumulating them.
+- `docs/DEPENDENCIES.md`: every third-party package with the date, version, licence, maintenance
+  evidence and why Laravel/the installed stack did not already cover it.
+- **Library before custom code:** when a secure, maintained, widely used package solves the task, use
+  it; write custom code only when none fits. An agent's sandbox lacking registry access is not a
+  reason to reimplement: generate the lockfile where the network is available.
+- At session start read the status snapshot, the active roadmap section and the domain document;
+  check `git status` and recent commits before choosing the first unblocked task.
+
 ## Definition of done and agent output
 
 1. Requirements implemented with the selected starter and current dependencies.
 2. Validation, authorization, error behavior and migration impact considered.
 3. Appropriate tests added or updated: unit, feature, database, browser/component as applicable.
 4. Run targeted tests first, then broader applicable checks; use formatters already installed.
-5. If changing Compose: validate `docker compose config -q`, run relevant shell/PowerShell lint and inspect profiles.
+5. If changing Compose: validate `docker compose config -q`, run relevant shell/PowerShell lint and inspect profiles (`python3 tests/compose-profiles.py`).
 6. No unrelated refactors, added dependencies without rationale, accidental secrets, generated source in template Git, or destructive cleanup.
 7. Report concise summary, files touched, behavior changed, tests actually run, unverified areas and any migration/deployment instructions.
 

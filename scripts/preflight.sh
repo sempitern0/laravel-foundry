@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+# Project extensions (compose.d/); absent from the reduced copies some tests run.
+if [ -f scripts/compose-files.sh ]; then . ./scripts/compose-files.sh; fi
 mode=${1:-run}
 case "$mode" in run|setup) :;; *) echo 'Expected run or setup.' >&2; exit 2;; esac
 [ -f .env ] || { echo '[ERROR] Missing .env; run make setup.' >&2; exit 1; }

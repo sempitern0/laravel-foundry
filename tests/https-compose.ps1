@@ -26,3 +26,5 @@ foreach ($exitCode in @(0, 7)) {
     }
 }
 Write-Host 'HTTPS Compose exit-code regression checks passed.'
+# The last simulated command exited 7; do not hand that code to the CI shell.
+$global:LASTEXITCODE = 0
