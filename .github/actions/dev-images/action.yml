@@ -1,0 +1,38 @@
+name: Development images
+description: >-
+  Build Foundry's development images from compose.yaml with the GitHub Actions layer cache and
+  load them for `docker compose run`. Same targets and tags as `docker compose build`.
+inputs:
+  targets:
+    description: Compose services to build, one per line.
+    default: |
+      app
+      composer
+      node
+  write-cache:
+    description: Export the layer cache (one writer per workflow avoids racing uploads).
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Resolve image targets and tags from Compose
+      shell: bash
+      run: |
+        # shellcheck disable=SC2086
+        docker compose build --print $(printf '%s' "${{ inputs.targets }}" | tr '\n' ' ') > "$RUNNER_TEMP/dev-images.json"
+    - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+    - name: Build with the layer cache and load the images
+      uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6
+      env:
+        DOCKER_BUILD_RECORD_UPLOAD: false
+      with:
+        source: .
+        files: ${{ runner.temp }}/dev-images.json
+        targets: ${{ inputs.targets }}
+        load: true
+        pull: true
+        # tooling (composer) descends from frontend (node) and development (app): mode=max on it
+        # stores every stage the other targets need.
+        set: |
+          *.cache-from=type=gha,scope=foundry-dev-images
+          ${{ inputs.write-cache == 'true' && 'composer.cache-to=type=gha,scope=foundry-dev-images,mode=max,ignore-error=true' || '' }}
