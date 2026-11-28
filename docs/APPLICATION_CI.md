@@ -57,12 +57,22 @@ SQLite `app/.env` and runs `scripts/ui-smoke.cjs` with pinned `puppeteer-core` a
 It refuses to run outside CI because it replaces `app/.env`. Template CI runs it on the skeleton's
 welcome page and checks that a missing expected text fails.
 
-## Candidate, not enabled: Docker layer cache for the PHP images
+## Docker layer cache for the development images
 
-Multisuite measured a GitHub Actions layer cache (PR #52). Its one-off service change cut that
-project's application job from 5 min 53 s to 3 min 57 s, but that saving came from the service,
-not from caching. For the PHP build cache, the cold first run took the Linux infrastructure job
-from 2 min 57 s to 4 min 25 s. Foundry keeps building `app`, `composer` and `node` without a cache.
-Before enabling one, compare in this repository a cold run, several warm runs and a run after a
-Dockerfile change, with the same smoke tests, and adopt it only if the usual runs save more than
-exporting and loading the cache costs.
+Both workflows build `app`, `composer` and `node` through `.github/actions/dev-images`: the same
+Compose targets and tags (`docker compose build --print`), built with `docker/bake-action` and the
+GitHub Actions layer cache in one scope, then loaded for `docker compose run`. One job per
+workflow writes the cache (`mode=max` on `composer`, which descends from every other stage); the
+rest only read it.
+
+Measured in this repository (PR #8, 2026-11-28):
+
+| Job | Before (no cache) | Cold cache | Warm cache |
+| --- | --- | --- | --- |
+| `unix-scripts` (image build step) | 181 s (125 s) | 240 s | 96 s (34 s) |
+| `application-recipe` | 199 s | 180 s | 91 s |
+
+A cold run costs about a minute more in the writer job, which happens once per cache scope: the
+first run on `main` after the cache changes, or after a Dockerfile change. Pull requests read
+`main`'s cache, so ordinary runs take about half as long. To drop the cache, replace the action
+with `docker compose build <services>`: the image tags are the same.
