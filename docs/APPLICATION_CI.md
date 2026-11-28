@@ -74,6 +74,5 @@ Measured in this repository (PR #8, 2026-11-28):
 
 A cold run costs about a minute more in the writer job, which happens once per cache scope: the
 first run on `main` after the cache changes, or after a Dockerfile change. Pull requests read
-`main`'s cache, so ordinary runs take about half as long. If a Dockerfile change keeps the cache
-cold for longer than it saves, remove the `write-cache` input and the action falls back to
-uncached builds with the same tags.
+`main`'s cache, so ordinary runs take about half as long. To drop the cache, replace the action
+with `docker compose build <services>`: the image tags are the same.
