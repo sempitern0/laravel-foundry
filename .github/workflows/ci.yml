@@ -120,9 +120,11 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           compose = Path("compose.yaml").read_text()
           for name in ("app", "web"):
-              section = compose.split(f"  {name}:\n", 1)[1].split("\n  ", 1)[0]
+              # The service block ends at the next key indented by exactly two spaces.
+              section = re.split(r"\n  (?=\S)", compose.split(f"\n  {name}:\n", 1)[1], maxsplit=1)[0]
               assert "healthcheck:" in section, name
               assert "start_interval: 2s" in section, name
               assert "start_period: 45s" in section, name
@@ -301,14 +303,17 @@ jobs:
           CI: 'true'
         run: |
           rm -f app/.env
-          printf '%s\n' '{"pages": [{"path": "/", "selector": "body"}]}' > "$RUNNER_TEMP/ui-smoke.json"
+          # The upstream welcome page has low-contrast links in light mode; the recipe's own
+          # checks are what this step exercises.
+          printf '%s\n' '{"axeIgnore": ["color-contrast"], "pages": [{"path": "/", "selector": "body"}]}' > "$RUNNER_TEMP/ui-smoke.json"
           sh scripts/ui-smoke.sh "$RUNNER_TEMP/ui-smoke.json"
       - name: The smoke test catches a missing expected text
         env:
           CI: 'true'
         run: |
-          printf '%s\n' '{"pages": [{"path": "/", "expect": "Text that is not on the page"}]}' > "$RUNNER_TEMP/ui-smoke-missing.json"
-          if sh scripts/ui-smoke.sh "$RUNNER_TEMP/ui-smoke-missing.json"; then echo 'ui-smoke passed without the expected text' >&2; exit 1; fi
+          printf '%s\n' '{"axeIgnore": ["color-contrast"], "pages": [{"path": "/", "expect": "Text that is not on the page"}]}' > "$RUNNER_TEMP/ui-smoke-missing.json"
+          if sh scripts/ui-smoke.sh "$RUNNER_TEMP/ui-smoke-missing.json" > "$RUNNER_TEMP/missing.log" 2>&1; then echo 'ui-smoke passed without the expected text' >&2; exit 1; fi
+          grep -q 'missing text' "$RUNNER_TEMP/missing.log" || { cat "$RUNNER_TEMP/missing.log"; exit 1; }
   powershell-scripts:
     runs-on: windows-latest
     steps:
@@ -360,7 +365,7 @@ jobs:
         run: |
           $source = Get-Content scripts/preflight.ps1 -Raw
           if (($source.Split(@('$owned = @{}'), [System.StringSplitOptions]::None).Count - 1) -ne 1) { throw 'Duplicate Docker ownership block' }
-          if (($source.Split(@("Write-Host '[OK] Configuracion y puertos locales comprobados."), [System.StringSplitOptions]::None).Count - 1) -ne 1) { throw 'Duplicate preflight completion block' }
+          if (($source.Split(@("Write-Host '[OK] Configuration and local ports validated."), [System.StringSplitOptions]::None).Count - 1) -ne 1) { throw 'Duplicate preflight completion block' }
       - name: Exercise preflight validation in Windows PowerShell 5.1
         shell: powershell
         run: ./tests/preflight.ps1
