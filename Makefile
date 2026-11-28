@@ -2,6 +2,8 @@
 ifeq ($(OS),Windows_NT)
 SETUP_SCRIPT := powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
 BACKUP_SCRIPT := powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/backup.ps1
+BACKUP_VERIFY_SCRIPT = powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/backup-verify.ps1 $(if $(FILE),-Path "$(FILE)")
+ENV_LIST_SCRIPT := powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/env-list.ps1
 RESET_SCRIPT := powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/reset-project.ps1
 HTTPS_SCRIPT := powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/https-setup.ps1
 STATUS_SCRIPT := powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/status.ps1
@@ -14,6 +16,8 @@ else
 SHELL := /bin/sh
 SETUP_SCRIPT := sh scripts/setup.sh
 BACKUP_SCRIPT := sh scripts/backup.sh
+BACKUP_VERIFY_SCRIPT = sh scripts/backup-verify.sh $(FILE)
+ENV_LIST_SCRIPT := sh scripts/env-list.sh
 RESET_SCRIPT := sh scripts/reset-project.sh
 HTTPS_SCRIPT := sh scripts/https-setup.sh
 STATUS_SCRIPT := sh scripts/status.sh
@@ -25,12 +29,22 @@ TENANCY_CHECK_SCRIPT := sh scripts/tenancy-check.sh
 endif
 
 .DEFAULT_GOAL := help
+# Project extensions (compose.d/*.yaml, docs/EXTENSIONS.md). Without them $(DC) is plain
+# `docker compose`; with them a wrapper builds COMPOSE_FILE when each command runs, so the host
+# override that `make up` regenerates is still merged.
+COMPOSE_EXTENSIONS := $(wildcard compose.d/*.yaml)
+ifeq ($(strip $(COMPOSE_EXTENSIONS)),)
 DC := docker compose
+else ifeq ($(OS),Windows_NT)
+DC := powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/compose.ps1
+else
+DC := sh scripts/compose.sh
+endif
 STARTER ?=
 # Explicit all-profiles stop also removes containers started manually through a
 # profile not included in the current .env.
 ALL_PROFILES := --profile dev --profile tools --profile workers --profile scheduler --profile redis --profile https --profile postgres --profile mariadb --profile mysql --profile phpmyadmin --profile mailpit --profile pgweb --profile adminer
-.PHONY: help check status doctor host-config setup reconfigure up up-detached up-wait up-logs start stop restart down build images rebuild ps logs shell artisan composer npm migrate test lint backup env-sync https-setup reset-project worker scheduler redis config tenancy-check
+.PHONY: help check status doctor host-config setup reconfigure up up-detached up-wait up-logs start stop restart down build images rebuild ps logs shell artisan composer npm migrate test lint backup env-sync https-setup reset-project worker scheduler redis config tenancy-check app-check backup-verify env-list
 
 help:
 	@echo "Laravel Foundry - self-hosted Laravel environments with Docker Compose"
@@ -41,9 +55,10 @@ help:
 	@echo "Images only: make images"
 	@echo "Diagnostics: make check | status | ps | logs | config | shell"
 	@echo "Laravel:     make artisan CMD='route:list' | migrate | test | lint"
+	@echo "Checks:      make app-check [ARGS=--install]   Same checks as Application CI"
 	@echo "Tooling:     make composer CMD='install' | npm CMD='run build'"
 	@echo "Optional:    make worker | scheduler | redis"
-	@echo "Operations:  make env-sync | backup | https-setup | reset-project"
+	@echo "Operations:  make env-sync | env-list | backup | backup-verify [FILE=path] | https-setup | reset-project"
 	@echo "SaaS:        make tenancy-check     Check local tenant hostname routing"
 	@echo ""
 	@echo "WARNING: reset-project removes generated app files and Docker volumes."
@@ -149,6 +164,10 @@ test:
 lint:
 	@$(DC) run --rm --no-deps composer composer run lint:check
 
+# Application CI, locally: lockfile platform, build, Pint/PHPStan when installed, tests.
+app-check:
+	@$(DC) run --rm --no-deps composer sh /opt/letsgo/app-check.sh $(ARGS)
+
 worker:
 	@$(DC) --profile workers up -d worker
 
@@ -160,6 +179,13 @@ redis:
 
 backup:
 	$(BACKUP_SCRIPT)
+
+# Restore rehearsal in a throwaway PostgreSQL: make backup-verify [FILE=backups/postgres-DATE.dump]
+backup-verify:
+	@$(BACKUP_VERIFY_SCRIPT)
+
+env-list:
+	@$(ENV_LIST_SCRIPT)
 
 env-sync:
 	@$(DC) run --rm --no-deps composer php /opt/letsgo/env-sync.php --root-only

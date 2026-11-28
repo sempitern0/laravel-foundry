@@ -203,11 +203,11 @@ docker compose --env-file deploy/local-parity.env -f compose.production.yaml dow
 - [ ] App source and lockfiles committed in a product repository
 - [ ] Same PHP/web image digests validated locally and in staging
 - [ ] Matching database engine/major version and migrations reviewed
-- [ ] Correct HTTPS domain, APP_URL, trusted TLS and proxy headers
+- [ ] Correct HTTPS domain, APP_URL, trusted TLS and proxy headers (Nginx takes the client address from Caddy's `X-Forwarded-For` only from private Docker networks; keep Nginx unpublished)
 - [ ] `APP_DEBUG=false` and distinct environment-specific keys/secrets
 - [ ] Database and uploads persistence proven across container recreation
 - [ ] Workers, scheduler, queue, cache and session behavior exercised
-- [ ] Staging smoke tests passed and production backup verified
+- [ ] Staging smoke tests passed and production backup verified (restore rehearsal: [BACKUPS.md](BACKUPS.md))
 - [ ] Migration compatibility and image rollback strategy approved
 
 **Scope limitation:** this guide documents a robust workflow, but the repository does not currently automate full zero-downtime deployment, secrets management, restore, rollback or per-environment test gates. Those must be implemented and verified for the product before calling it production-ready.

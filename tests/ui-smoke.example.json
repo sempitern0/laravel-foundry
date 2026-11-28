@@ -1,0 +1,16 @@
+{
+  "seed": true,
+  "login": {
+    "path": "/login",
+    "email": "test@example.com",
+    "password": "password",
+    "emailField": "input[name=email]",
+    "passwordField": "input[name=password]",
+    "submit": "button[type=submit]"
+  },
+  "axeIgnore": [],
+  "pages": [
+    {"path": "/", "expect": "Laravel"},
+    {"path": "/dashboard", "auth": true, "expect": "Dashboard"}
+  ]
+}

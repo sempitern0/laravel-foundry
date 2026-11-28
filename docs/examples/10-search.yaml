@@ -1,0 +1,19 @@
+# Example compose.d/ extension (docs/EXTENSIONS.md): copy to compose.d/10-search.yaml.
+# Adds Meilisearch for Laravel Scout and points the application at it. Loopback-only port,
+# its own volume and the project's internal network, like the template's services.
+services:
+  search:
+    image: getmeili/meilisearch:v1.13
+    environment:
+      MEILI_ENV: development
+      MEILI_MASTER_KEY: ${MEILISEARCH_KEY:-local-only-change-me}
+    volumes: [search_data:/meili_data]
+    ports: ["127.0.0.1:${SEARCH_PORT:-7700}:7700"]
+    networks: [internal]
+  app:
+    environment:
+      SCOUT_DRIVER: meilisearch
+      MEILISEARCH_HOST: http://search:7700
+      MEILISEARCH_KEY: ${MEILISEARCH_KEY:-local-only-change-me}
+volumes:
+  search_data:

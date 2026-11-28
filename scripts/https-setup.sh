@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+# Project extensions (compose.d/); absent from the reduced copies some tests run.
+if [ -f scripts/compose-files.sh ]; then . ./scripts/compose-files.sh; fi
 echo "Local HTTPS: add your domain to /etc/hosts (e.g. 127.0.0.1 yourapp.test)."
 echo "Only edit hosts with elevated permissions if you authorize it."
 docker compose --profile https up -d caddy-local

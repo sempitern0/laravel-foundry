@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+# Project extensions (compose.d/); absent from the reduced copies some tests run.
+if [ -f scripts/compose-files.sh ]; then . ./scripts/compose-files.sh; fi
 # Check Docker before fresh-project preparation can replace local settings.
 command -v docker >/dev/null 2>&1 || { echo 'Docker is required.' >&2; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo 'Docker Compose v2 is required.' >&2; exit 1; }

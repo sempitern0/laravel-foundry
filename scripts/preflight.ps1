@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ([string]::IsNullOrWhiteSpace($Root)) { $Root = Split-Path -Parent $PSScriptRoot }
 $root = $Root
+$composeFiles = Join-Path $PSScriptRoot 'compose-files.ps1'  # project extensions (compose.d/)
+if (Test-Path -LiteralPath $composeFiles) { . $composeFiles; Set-FoundryComposeFiles -Root $root }
 $path = Join-Path $root '.env'
 if (-not (Test-Path -LiteralPath $path)) { throw 'Missing .env. Run make setup.' }
 $cfg = @{}
