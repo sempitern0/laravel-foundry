@@ -34,6 +34,8 @@ jobs:
         run: docker run --rm -v "$PWD/docker/nginx/site.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.27-alpine nginx -t
       - name: Rehearse PostgreSQL restores (good, truncated and non-dump files)
         run: sh tests/backup-verify.sh
+      - name: Tear down profiled compose.d extensions (make down, make reset-project)
+        run: sh tests/extension-lifecycle.sh
       - name: Check hardening guides are linked
         run: |
           for doc in EXTENSIONS APPLICATION_CI BACKUPS; do

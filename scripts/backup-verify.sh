@@ -12,7 +12,8 @@ DOCKER=${DOCKER:-docker}
 
 file=${1:-}
 if [ -z "$file" ]; then
-  file=$(ls -1 backups/postgres-*.dump 2>/dev/null | sort | tail -n 1 || true)
+  # Dated names from make backup only: a hand-named copy must not win the alphabetical sort.
+  file=$(ls -1 backups/postgres-[0-9]*.dump 2>/dev/null | sort | tail -n 1 || true)
   [ -n "$file" ] || { echo 'backup-verify: no backups/postgres-*.dump found; run make backup first.' >&2; exit 1; }
 fi
 [ -f "$file" ] || { echo "backup-verify: $file does not exist." >&2; exit 1; }

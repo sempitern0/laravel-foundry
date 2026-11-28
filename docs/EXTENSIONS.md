@@ -23,7 +23,11 @@ the usual commands keep working.
   state, using `docker compose config` (render only). It tells a stopped Docker engine apart from
   Compose files that do not render, such as a broken extension (`make config` shows the error).
 - **Profiles still apply.** An extension service can declare `profiles: [name]`; add the profile
-  to `COMPOSE_PROFILES` in `.env` to start it.
+  to `COMPOSE_PROFILES` in `.env` to start it. `make down` and `make reset-project` act on every
+  profile (`*`), so such services are stopped and their volumes removed even when their profile is
+  not in `.env` (`tests/extension-lifecycle.sh`).
+- **Setup sees the host override.** `scripts/setup.sh` / `.ps1` rebuild the list after generating
+  `compose.override.yaml`, so a first setup on a fresh clone merges it too, with or without Make.
 
 Keep the template's conventions in extensions: ports bound to `127.0.0.1`, the `internal`
 network, a named volume per service and pinned image tags. A separate stack with its own

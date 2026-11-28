@@ -20,11 +20,8 @@ printf 'Type exactly "RESET %s" to continue: ' "$project"
 IFS= read -r answer || exit 2
 [ "$answer" = "RESET $project" ] || { echo "Cancelled without changes." >&2; exit 2; }
 
-docker compose \
-  --profile dev --profile workers --profile scheduler \
-  --profile redis --profile https --profile pgweb --profile adminer \
-  --profile mariadb --profile mysql --profile phpmyadmin --profile postgres --profile mailpit --profile tools \
-  down --volumes --remove-orphans
+# Every profile, including those that compose.d/ extensions declare.
+docker compose --profile '*' down --volumes --remove-orphans
 
 for path in app .env .foundry.json .foundry-starter certs/caddy-local-root.crt caddy-local-root.crt .foundry-setup-pending .foundry-runtime-state; do
     [ ! -L "$path" ] || { echo "Refusing symlink: $path" >&2; exit 1; }
