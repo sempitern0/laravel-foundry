@@ -33,6 +33,10 @@ try {
         Write-Warning 'Git for Windows is not available on the host; install it to clone/version projects.'
     }
     [void](Initialize-FoundryFreshProject -Root $root)
+    # Create the bind source on the host before the first Composer run.
+    if (-not (Test-Path -LiteralPath 'app' -PathType Container)) {
+        [void](New-Item -ItemType Directory -Path 'app')
+    }
     # Configure the infrastructure before downloading Laravel. Otherwise a
     # failed git clone prevents the wizard from ever appearing.
     if (-not (Test-Path -LiteralPath '.env')) {

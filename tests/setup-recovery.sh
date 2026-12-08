@@ -11,7 +11,9 @@ cp "$source/.env.example" "$temp/project/.env.example"
  sh scripts/prepare-fresh-project.sh
  sed -i 's/^PROJECT_NAME=.*/PROJECT_NAME=videoapp/;s/^SETUP_CONFIGURED=.*/SETUP_CONFIGURED=1/' .env
  sh scripts/setup-checkpoint.sh begin
+ rmdir app
  sh scripts/prepare-fresh-project.sh
+ test -d app && test -w app || exit 1
  grep -q '^PROJECT_NAME=videoapp$' .env
  touch app/artisan app/composer.json
  sh scripts/setup-checkpoint.sh complete
