@@ -53,17 +53,28 @@ for spec in "HTTP_PORT:web:8080" "HTTPS_PORT:caddy-local:443" "DB_UI_PORT:$ui:80
  ports="$ports $port"
  if docker compose ps --services --status running 2>/dev/null | grep -Fxq "$service"; then continue; fi
  if command -v python3 >/dev/null 2>&1; then
-   if ! python3 - "$port" <<'PY'
-import socket,sys
+   # Exit 3: bind refused for lack of privileges (EACCES/EPERM), not because the port is in use.
+   rc=0; python3 - "$port" <<'PY' || rc=$?
+import errno,socket,sys
 s=socket.socket()
 try:
     s.bind(("127.0.0.1",int(sys.argv[1])))
-except OSError:
-    sys.exit(1)
+except OSError as e:
+    sys.exit(3 if e.errno in (errno.EACCES,errno.EPERM) else 1)
 finally:
     s.close()
 PY
-   then echo "[ERROR] Port $port is occupied ($key); update .env." >&2;exit 1; fi
+   case $rc in
+   0) :;;
+   3) # Ports below net.ipv4.ip_unprivileged_port_start need privileges to bind, but Docker
+      # publishes them itself; ask the kernel for listeners instead (no root needed).
+      if listeners=$(ss -Hltn "sport = :$port" 2>/dev/null); then
+        [ -z "$listeners" ] || { echo "[ERROR] Port $port is occupied ($key); update .env." >&2;exit 1; }
+      else
+        echo "[WARN] Could not check port $port ($key): binding it requires privileges; Docker will try to publish it." >&2
+      fi;;
+   *) echo "[ERROR] Port $port is occupied ($key); update .env." >&2;exit 1;;
+   esac
  else
    echo "[WARN] Could not check port $port (python3 unavailable)." >&2
  fi
