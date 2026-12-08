@@ -54,13 +54,20 @@ for spec in "HTTP_PORT:web:8080" "HTTPS_PORT:caddy-local:443" "DB_UI_PORT:$ui:80
  if docker compose ps --services --status running 2>/dev/null | grep -Fxq "$service"; then continue; fi
  if command -v python3 >/dev/null 2>&1; then
    # Exit 3: bind refused for lack of privileges (EACCES/EPERM), not because the port is in use.
-   rc=0; python3 - "$port" <<'PY' || rc=$?
+   rc=0; python3 - "$port" "$key" <<'PY' || rc=$?
 import errno,socket,sys
+port,key=sys.argv[1:]
 s=socket.socket()
 try:
-    s.bind(("127.0.0.1",int(sys.argv[1])))
-except OSError as e:
-    sys.exit(3 if e.errno in (errno.EACCES,errno.EPERM) else 1)
+    s.bind(("127.0.0.1",int(port)))
+except PermissionError:
+    sys.exit(3)
+except OSError as error:
+    if error.errno==errno.EADDRINUSE:
+        print(f"[ERROR] Port {port} is occupied ({key}); update .env.",file=sys.stderr)
+    else:
+        print(f"[ERROR] Cannot probe port {port} ({key}): {error}",file=sys.stderr)
+    sys.exit(1)
 finally:
     s.close()
 PY
@@ -71,9 +78,9 @@ PY
       if listeners=$(ss -Hltn "sport = :$port" 2>/dev/null); then
         [ -z "$listeners" ] || { echo "[ERROR] Port $port is occupied ($key); update .env." >&2;exit 1; }
       else
-        echo "[WARN] Could not check port $port ($key): binding it requires privileges; Docker will try to publish it." >&2
+        echo "[WARN] Cannot probe port $port ($key): permission denied. Docker will check at startup." >&2
       fi;;
-   *) echo "[ERROR] Port $port is occupied ($key); update .env." >&2;exit 1;;
+   *) exit 1;;
    esac
  else
    echo "[WARN] Could not check port $port (python3 unavailable)." >&2
