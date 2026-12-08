@@ -6,6 +6,12 @@ if [ -f .foundry.json ]; then
   echo 'Configured project has no app/artisan. Restore its source before setup.' >&2
   exit 2
 fi
+# Create the bind source before the wizard can let Docker create it as root.
+mkdir -p app
+if [ ! -w app ] || [ ! -x app ]; then
+  echo 'Cannot write to app/. Check its ownership with ls -ld app before retrying setup.' >&2
+  exit 2
+fi
 if [ -f .foundry-setup-pending ]; then
   [ -f .env ] || { echo 'Interrupted setup is missing .env; restore its configuration.' >&2; exit 2; }
   saved=$(tr -d '\r\n' < .foundry-setup-pending)

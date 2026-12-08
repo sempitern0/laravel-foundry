@@ -10,6 +10,7 @@ printf '\nSETUP_CONFIGURED=1\nPROJECT_NAME=old-application\n' >> "$temp/project/
 (
   cd "$temp/project"
   sh "$source_dir/scripts/prepare-fresh-project.sh"
+  test -d app && test -w app || exit 1
   grep -q '^SETUP_CONFIGURED=0$' .env
   grep -q '^PROJECT_NAME=project-' .env
   test -n "$(find app-backups -type f -name '*.bak' -print -quit)"
